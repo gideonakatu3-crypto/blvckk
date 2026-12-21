@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sub Quest</title>
+<meta name="claude:search" content="A phone-first achievement tracker for YouTube creators. Enter your subscriber count to unlock milestone badges, see your level and progress to the next goal, and collect check-in achievements. Looks like a dark game-style badge collection.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f1ff;--card:#fff;--text:#1d1a2e;--mute:#6b6785;--acc:#7c4dff;--acc2:#ff4d8d;--line:#e3dff5;--lock:#ece9f7;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14111f;--card:#201b33;--text:#f2effc;--mute:#a49fc0;--line:#322b4d;--lock:#2a2442;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14111f;--card:#201b33;--text:#f2effc;--mute:#a49fc0;--line:#322b4d;--lock:#2a2442;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px;max-width:480px;margin-inline:auto}
+h1{font-size:22px;margin:4px 0 14px}
+h2{font-size:15px;margin:22px 0 10px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.big{font-size:44px;font-weight:800;line-height:1}
+.row{display:flex;gap:8px;margin-top:12px}
+input{flex:1;min-width:0;font-size:18px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text)}
+button{font-size:16px;font-weight:700;padding:12px 16px;border:0;border-radius:12px;background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff}
+.bar{height:12px;background:var(--lock);border-radius:99px;overflow:hidden;margin:10px 0 6px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2));border-radius:99px;transition:width .5s}
+.mute{color:var(--mute);font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.b{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 10px;text-align:center}
+.b .ic{font-size:34px}
+.b.lock{background:var(--lock);opacity:.7}
+.b.lock .ic{filter:grayscale(1)}
+.b strong{display:block;margin-top:4px;font-size:14px}
+.b span{font-size:12px;color:var(--mute)}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--acc);color:#fff;padding:14px;border-radius:14px;font-weight:700;text-align:center;transform:translateY(150%);transition:transform .35s;max-width:448px;margin-inline:auto}
+.toast.on{transform:none}
+.link{background:none;color:var(--mute);font-weight:500;font-size:13px;padding:8px 0;text-decoration:underline}
+</style>
+</head>
+<body>
+<h1>🏆 Sub Quest</h1>
+
+<div class="card">
+  <div class="mute">Your subscribers</div>
+  <div class="big" id="count">0</div>
+  <div class="mute" id="level" style="margin-top:6px"></div>
+  <div class="bar"><i id="fill" style="width:0"></i></div>
+  <div class="mute" id="next"></div>
+  <div class="row">
+    <input id="inp" type="number" inputmode="numeric" min="0" placeholder="Enter today's count">
+    <button id="save">Update</button>
+  </div>
+  <div id="syncbox" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px">
+    <div class="mute">Your channel</div>
+    <div class="row"><input id="chan" value="@Blvckkuni" placeholder="@handle"><button id="sync">Sync</button></div>
+    <input id="key" type="password" placeholder="YouTube API key (stays on this device)" style="width:100%;margin-top:8px">
+    <div class="mute" id="syncmsg" style="margin-top:8px">Pulls your subscriber count from YouTube and syncs each time you open the app. YouTube rounds the count to 3 significant figures.</div>
+  </div>
+  <div class="mute" style="margin-top:8px">Or check your exact count in YouTube Studio and enter it above.</div>
+</div>
+
+<h2>Milestones <span id="mc"></span></h2>
+<div class="grid" id="ms"></div>
+
+<h2>Check-in badges <span id="cc"></span></h2>
+<div class="grid" id="ck"></div>
+
+<button class="link" id="reset">Reset all data</button>
+<div class="toast" id="toast"></div>
+
+<script>
+var MS=[[1,'🌱','First Sub'],[10,'🔟','Tiny Tribe'],[50,'🎉','Fan Club'],[100,'💯','Centurion'],[500,'🔥','On Fire'],[1000,'🚀','Liftoff'],[5000,'⭐','Rising Star'],[10000,'💎','Diamond'],[50000,'👑','Royalty'],[100000,'🏅','Silver Play Button'],[1000000,'🥇','Gold Play Button']];
+var LV=[[0,'Newcomer'],[10,'Creator'],[100,'Rising Creator'],[1000,'Established'],[10000,'Influencer'],[100000,'Star']];
+var S={count:0,log:[],seen:{}};
+try{var r=localStorage.getItem('subquest');if(r)S=JSON.parse(r)}catch(e){}
+function save(){try{localStorage.setItem('subquest',JSON.stringify(S))}catch(e){}}
+function day(t){return new Date(t).toDateString()}
+function days(){var d={};S.log.forEach(function(l){d[day(l.t)]=1});return Object.keys(d).length}
+function gained(){if(S.log.length<2)return 0;return S.log[S.log.length-1].c-S.log[0].c}
+function best(){var m=0;for(var i=1;i<S.log.length;i++){m=Math.max(m,S.log[i].c-S.log[i-1].c)}return m}
+function ck(){return[
+['📝','First Check-in','Log your count once',S.log.length>=1],
+['📅','3 Days Tracked','Log on 3 different days',days()>=3],
+['🗓️','Week Warrior','Log on 7 different days',days()>=7],
+['📈','Growing','Gain 10 subs since you started',gained()>=10],
+['⚡','Big Day','Gain 50 in one update',best()>=50],
+['🌟','Climber','Gain 100 since you started',gained()>=100]]}
+function fmt(n){return Number(n).toLocaleString()}
+var tt;function toast(m){var t=document.getElementById('toast');t.textContent=m;t.className='toast on';clearTimeout(tt);tt=setTimeout(function(){t.className='toast'},3000)}
+function render(){
+  document.getElementById('count').textContent=fmt(S.count);
+  var lv='Newcomer';LV.forEach(function(l){if(S.count>=l[0])lv=l[1]});
+  var done=MS.filter(function(m){return S.count>=m[0]}).length;
+  document.getElementById('level').textContent='Level '+(done+1)+' · '+lv;
+  var nx=MS.filter(function(m){return S.count<m[0]})[0];
+  var prev=0;MS.forEach(function(m){if(S.count>=m[0])prev=m[0]});
+  if(nx){document.getElementById('fill').style.width=Math.min(100,(S.count-prev)/(nx[0]-prev)*100)+'%';
+    document.getElementById('next').textContent=fmt(nx[0]-S.count)+' more to unlock '+nx[1]+' '+nx[2]}
+  else{document.getElementById('fill').style.width='100%';document.getElementById('next').textContent='Every milestone unlocked. Legend!'}
+  document.getElementById('mc').textContent='('+done+'/'+MS.length+')';
+  document.getElementById('ms').innerHTML=MS.map(function(m){var u=S.count>=m[0];
+    return '<div class="b '+(u?'':'lock')+'"><div class="ic">'+(u?m[1]:'🔒')+'</div><strong>'+m[2]+'</strong><span>'+fmt(m[0])+' subs</span></div>'}).join('');
+  var c=ck();
+  document.getElementById('cc').textContent='('+c.filter(function(x){return x[3]}).length+'/'+c.length+')';
+  document.getElementById('ck').innerHTML=c.map(function(x){
+    return '<div class="b '+(x[3]?'':'lock')+'"><div class="ic">'+(x[3]?x[0]:'🔒')+'</div><strong>'+x[1]+'</strong><span>'+x[2]+'</span></div>'}).join('');
+}
+function unlocked(){var u={};MS.forEach(function(m){if(S.count>=m[0])u['m'+m[0]]=m[1]+' '+m[2]});ck().forEach(function(x){if(x[3])u['c'+x[1]]=x[0]+' '+x[1]});return u}
+function apply(v){
+  S.count=v;S.log.push({t:Date.now(),c:v});
+  var u=unlocked(),fresh=[];
+  Object.keys(u).forEach(function(k){if(!S.seen[k]){S.seen[k]=1;fresh.push(u[k])}});
+  save();render();document.getElementById('inp').value='';
+  toast(fresh.length?'Unlocked: '+fresh.join(', '):'Count updated');
+}
+document.getElementById('save').onclick=function(){
+  var v=parseInt(document.getElementById('inp').value,10);
+  if(isNaN(v)||v<0){toast('Enter a valid number');return}
+  apply(v);
+};
+var kEl=document.getElementById('key');kEl.value=S.key||'';document.getElementById('chan').value=S.handle||'@Blvckkuni';
+document.getElementById('sync').onclick=function(){
+  var h=document.getElementById('chan').value.trim(),k=kEl.value.trim(),m=document.getElementById('syncmsg'),b=this;
+  if(!h||!k){toast('Enter your handle and API key');return}
+  if(h[0]!=='@')h='@'+h;
+  S.handle=h;S.key=k;save();b.disabled=true;m.textContent='Syncing...';
+  fetch('https://www.googleapis.com/youtube/v3/channels?part=statistics&forHandle='+encodeURIComponent(h)+'&key='+encodeURIComponent(k)).then(function(r){return r.json()}).then(function(d){
+    b.disabled=false;
+    if(d.items&&d.items[0]){var n=parseInt(d.items[0].statistics.subscriberCount,10);m.textContent='Synced '+h+': '+fmt(n)+' subscribers.';apply(n)}
+    else if(d.error){m.textContent='YouTube said: '+String(d.error.message||'error').slice(0,120)}
+    else{m.textContent='Channel not found. Check the handle.'}
+  }).catch(function(){b.disabled=false;m.textContent='Could not reach YouTube. Check your connection.'});
+};
+Object.keys(unlocked()).forEach(function(k){S.seen[k]=1});
+render();
+if(S.key&&S.handle)document.getElementById('sync').click();
+</script>
+</body>
+</html>
